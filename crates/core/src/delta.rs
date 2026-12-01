@@ -6,6 +6,13 @@
 use anyhow::{Result, anyhow};
 use rs_abieos::Abieos;
 
+pub use crate::delta_tables::{
+    DecodedDeltaEntry, DecodedTableDelta, DeltaRow, RawDeltaRow, RawTableDelta, SHIP_DELTA_TABLES,
+    decode_all_table_deltas, decode_delta_row, encode_all_table_deltas, encode_delta_row,
+    encode_index256_for_ship, for_each_table_delta, normalize_index256_from_ship,
+};
+pub use crate::finality::{BlocksResultEnvelope, BlocksResultVersion, parse_blocks_result};
+
 /// Read a LEB128 varuint32. Returns (value, bytes_consumed).
 pub fn read_varuint(buf: &[u8]) -> Option<(usize, usize)> {
     let mut value: u64 = 0;

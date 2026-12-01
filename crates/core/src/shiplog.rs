@@ -328,6 +328,22 @@ impl ShipLog {
         Ok(self.header(n)?.id)
     }
 
+    /// Reads, inflates, and decodes block `n`'s [`crate::finality::FinalityData`] from a
+    /// `finality_data_history` log (`LogKind::Finality`), enforcing `limit` bytes on inflation.
+    pub fn read_finality_data(&self, n: u32, limit: u64) -> Result<crate::finality::FinalityData> {
+        ensure!(
+            self.kind == LogKind::Finality,
+            "{}: read_finality_data requires LogKind::Finality (opened as {:?})",
+            self.log.display(),
+            self.kind
+        );
+        let h = self.header(n)?;
+        let mut buf = Vec::new();
+        self.read_inline(&h, limit, &mut buf)?;
+        crate::finality::decode_finality_data(&buf)
+            .with_context(|| format!("{}: decode finality_data for block {n}", self.log.display()))
+    }
+
     /// Inflate `h`'s payload into `out` (replacing its contents), refusing one that inflates to
     /// more than `limit` bytes. A Type A size over the limit is refused before anything is read.
     pub fn read_inline(&self, h: &EntryHeader, limit: u64, out: &mut Vec<u8>) -> Result<()> {
@@ -1605,5 +1621,73 @@ mod tests {
         }
         assert_eq!(kit::adler32(b"Wikipedia"), 0x11e6_0398);
         assert_eq!(kit::adler32(&[]), 1);
+    }
+
+    #[test]
+    fn real_mainnet_state_deltas_decode_through_19_table_decoder() {
+        for (name, bytes) in REAL {
+            if !name.contains("-state-") {
+                continue;
+            }
+            let n: u32 = name.rsplit('-').next().unwrap().parse().unwrap();
+            let id: [u8; 32] = bytes[8..40].try_into().unwrap();
+            let mut b = LogBuilder::new(Encoding::SizedStored);
+            b.push_encoded(id, &bytes[48..]);
+
+            let dir = TestDir::new("shiplog-real-deltas");
+            let (path, index) = b.write(dir.path(), LogKind::ChainState.stem()).unwrap();
+            let log = ShipLog::open(&path, &index, LogKind::ChainState, &cache())
+                .unwrap()
+                .unwrap();
+            let raw = inline(&log, n);
+
+            let tables = crate::delta_tables::decode_all_table_deltas(&raw)
+                .unwrap_or_else(|e| panic!("{name}: failed to decode real mainnet deltas: {e:#}"));
+            assert!(
+                !tables.is_empty(),
+                "{name}: expected non-empty state deltas"
+            );
+            for tbl in &tables {
+                for entry in &tbl.rows {
+                    assert!(
+                        !matches!(entry.row, crate::delta_tables::DeltaRow::Unknown { .. }),
+                        "{name}: unexpected unknown table '{}'",
+                        tbl.name
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn read_finality_data_decodes_synthetic_finality_history_log() {
+        let fin = crate::finality::FinalityData {
+            major_version: 1,
+            minor_version: 0,
+            active_finalizer_policy_generation: 2,
+            action_mroot: [0x11; 32],
+            reversible_blocks_mroot: [0x22; 32],
+            latest_qc_claim_block_num: 100,
+            latest_qc_claim_finality_digest: [0x33; 32],
+            latest_qc_claim_timestamp: 456_789,
+            base_digest: [0x44; 32],
+            pending_finalizer_policy: None,
+            last_pending_finalizer_policy_generation: 2,
+        };
+        let raw = crate::finality::encode_finality_data(&fin);
+        let id = synthetic_id(101, 0);
+
+        let mut b = LogBuilder::new(Encoding::SizedStored);
+        b.push(id, &raw);
+        let dir = TestDir::new("shiplog-finality");
+        let (path, index) = b.write(dir.path(), LogKind::Finality.stem()).unwrap();
+        let log = ShipLog::open(&path, &index, LogKind::Finality, &cache())
+            .unwrap()
+            .unwrap();
+
+        let decoded = log.read_finality_data(101, 1 << 20).unwrap();
+        assert_eq!(decoded, fin);
+        let digest = decoded.compute_finality_digest(456_790, [0x55; 32], [0x66; 32], 456_000);
+        assert_ne!(digest, [0u8; 32]);
     }
 }

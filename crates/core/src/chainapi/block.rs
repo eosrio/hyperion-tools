@@ -95,6 +95,22 @@ pub struct Extension<'a> {
     pub data: &'a [u8],
 }
 
+impl Extension<'_> {
+    /// Decodes this entry as a typed block header extension
+    /// (`protocol_feature_activation`, `producer_schedule_change_extension`, or Savanna
+    /// `finality_extension`), preserving unknown IDs as [`crate::block_extensions::HeaderExtension::Unknown`].
+    pub fn decode_header(&self) -> Result<crate::block_extensions::HeaderExtension> {
+        crate::block_extensions::decode_header_extension(self.kind, self.data)
+    }
+
+    /// Decodes this entry as a typed signed block extension
+    /// (`additional_block_signatures_extension` or Savanna `quorum_certificate_extension`),
+    /// preserving unknown IDs as [`crate::block_extensions::BlockExtension::Unknown`].
+    pub fn decode_block(&self) -> Result<crate::block_extensions::BlockExtension> {
+        crate::block_extensions::decode_block_extension(self.kind, self.data)
+    }
+}
+
 /// A `transaction_receipt`.
 #[derive(Clone, Copy, Debug)]
 pub struct Receipt<'a> {
@@ -603,5 +619,41 @@ mod tests {
         assert_eq!(bad_sig[at], 0);
         bad_sig[at] = 3;
         assert!(err(&bad_sig).contains("unknown signature type 3"));
+    }
+
+    #[test]
+    fn real_eos_mainnet_savanna_block_extensions_decode_cleanly() {
+        let hex_str = include_str!("../../testdata/blocks/eos-mainnet-480385480.hex").trim();
+        let bytes = hex::decode(hex_str).expect("valid hex");
+        let block = parse_signed_block(&bytes).expect("parse real EOS mainnet block 480385480");
+        assert_eq!(block.number, 480_385_480);
+
+        let mut saw_finality_ext = false;
+        for ext in block.header_extensions.iter() {
+            let ext = ext.expect("header ext");
+            let decoded = ext.decode_header().expect("decode header extension");
+            if let crate::block_extensions::HeaderExtension::Finality(fin) = decoded {
+                saw_finality_ext = true;
+                assert!(fin.qc_claim.block_num > 0);
+            }
+        }
+        assert!(
+            saw_finality_ext,
+            "real Savanna mainnet block 480385480 must carry a decoded finality_extension"
+        );
+
+        let mut saw_qc_ext = false;
+        for ext in block.block_extensions.iter() {
+            let ext = ext.expect("block ext");
+            let decoded = ext.decode_block().expect("decode block extension");
+            if let crate::block_extensions::BlockExtension::QuorumCertificate(qce) = decoded {
+                saw_qc_ext = true;
+                assert!(qce.qc.block_num > 0);
+            }
+        }
+        assert!(
+            saw_qc_ext,
+            "real Savanna mainnet block 480385480 must carry a decoded quorum_certificate_extension"
+        );
     }
 }

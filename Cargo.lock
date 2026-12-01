@@ -1261,6 +1261,7 @@ dependencies = [
  "hyperion-wire-protocol",
  "ripemd",
  "rs_abieos",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "tokio",
