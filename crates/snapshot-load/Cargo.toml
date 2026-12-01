@@ -10,12 +10,13 @@ authors.workspace = true
 
 [dependencies]
 hyperion-ship = { workspace = true }
+hyperion-snapshot = { workspace = true }
 rs_abieos = { workspace = true }
 hex = { workspace = true }
 clap = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }  # decoded-row JSON -> reshape into exact Hyperion doc shapes
-ruzstd = "0.7"  # pure-Rust zstd decoder (no C toolchain) for .bin.zst inputs
+ruzstd = { workspace = true }  # pure-Rust zstd decoder (no C toolchain) for .bin.zst inputs
 crossbeam-channel = "0.5"  # MPMC channels for the scan -> decode-workers -> writer pipeline
 # Streaming HTTP-direct input: GET + on-the-fly decompress + decode (live-Hyperion spin-up overlap).
 ureq = { workspace = true }       # blocking streaming HTTP(S) body reader
