@@ -38,6 +38,7 @@
 pub mod abi;
 #[cfg(feature = "archive")]
 pub mod binio;
+pub mod block_extensions;
 #[cfg(feature = "archive")]
 pub mod blocklog;
 pub mod blocks;
@@ -46,7 +47,9 @@ pub mod catalog;
 #[cfg(feature = "chain-api")]
 pub mod chainapi;
 pub mod delta;
+pub mod delta_tables;
 pub mod disk;
+pub mod finality;
 #[cfg(feature = "archive")]
 pub mod protocol;
 pub mod provider;

@@ -9,8 +9,7 @@ use std::io::{BufReader, Read, Seek, SeekFrom};
 
 use anyhow::{Context, Result, anyhow, bail};
 
-pub const MAGIC: u32 = 0x3051_0550;
-pub const FILE_FORMAT_VERSION: u32 = 1;
+pub use hyperion_snapshot::{FILE_FORMAT_VERSION, MAGIC};
 
 /// Fixed serialized row sizes (bytes) for the 5 secondary index types, in
 /// `contract_database_index_set` order *after* `key_value`:

@@ -1261,10 +1261,20 @@ dependencies = [
  "hyperion-wire-protocol",
  "ripemd",
  "rs_abieos",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "tokio",
  "tokio-tungstenite",
+]
+
+[[package]]
+name = "hyperion-snapshot"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "ruzstd",
+ "serde",
 ]
 
 [[package]]
@@ -2554,6 +2564,7 @@ dependencies = [
  "futures",
  "hex",
  "hyperion-ship",
+ "hyperion-snapshot",
  "mongodb",
  "ripemd",
  "rs_abieos",
