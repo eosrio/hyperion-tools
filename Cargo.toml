@@ -26,7 +26,7 @@ mongodb = "3.7"
 # TOML config parsing for the light-api server.
 toml = "0.8"
 flate2 = "1"
-ruzstd = "0.7"
+ruzstd = "0.9.1"
 # Block-log chain ids (sha256 of the genesis state) in the core `archive` feature. Pure Rust.
 sha2 = "0.10"
 # Public key and signature text (base58 with a ripemd160 checksum) in the core `chain-api`
