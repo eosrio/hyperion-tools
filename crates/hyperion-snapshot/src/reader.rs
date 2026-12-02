@@ -6,7 +6,7 @@ use std::io::{self, BufReader, Read};
 use std::path::Path;
 
 use flate2::read::GzDecoder;
-use ruzstd::StreamingDecoder;
+use ruzstd::decoding::{FrameDecoder, StreamingDecoder};
 
 use crate::error::SnapshotError;
 use crate::sections::{SnapshotSection, SnapshotVersion};
@@ -290,7 +290,7 @@ impl<R: Read> SnapshotStream<GzDecoder<R>> {
     }
 }
 
-impl<R: Read> SnapshotStream<StreamingDecoder<R, ruzstd::frame_decoder::FrameDecoder>> {
+impl<R: Read> SnapshotStream<StreamingDecoder<R, FrameDecoder>> {
     /// Opens a streaming Spring v8 snapshot from a zstd-compressed `.bin.zst` reader.
     pub fn from_zstd(reader: R) -> Result<Self, SnapshotError> {
         let dec = StreamingDecoder::new(reader).map_err(|e| {
@@ -1252,6 +1252,61 @@ mod tests {
                 .unwrap();
             assert_eq!((count, seen), (1, 1));
         }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn streams_and_opens_zstd_snapshots() {
+        let mut builder = SnapshotBuilder::v8();
+        builder.push_section(&SectionData::Code(vec![CodeRow {
+            code_hash: [0xab; 32],
+            code: b"\0asm\x01\x00\x00\x00".to_vec(),
+            code_ref_count: 3,
+            first_block_used: 77,
+            vm_type: 0,
+            vm_version: 0,
+        }]));
+        let raw = builder.finish();
+        let zst_bytes = ruzstd::encoding::compress_to_vec(
+            raw.as_slice(),
+            ruzstd::encoding::CompressionLevel::Fastest,
+        );
+
+        // 1. In-memory streaming via SnapshotStream::from_zstd
+        let mut mem_stream = SnapshotStream::from_zstd(Cursor::new(&zst_bytes)).expect("zst opens");
+        assert_eq!(mem_stream.version(), SnapshotVersion::V8);
+        let mut seen = Vec::new();
+        let count = mem_stream
+            .for_each_code_object(|c| {
+                seen.push(c);
+                Ok(())
+            })
+            .expect("extract code_object from zst");
+        assert_eq!(count, 1);
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].code_hash, [0xab; 32]);
+        assert_eq!(seen[0].code_ref_count, 3);
+        assert_eq!(seen[0].first_block_used, 77);
+
+        // 2. Filesystem auto-detection via SnapshotStream::open_path (*.bin.zst)
+        let dir =
+            std::env::temp_dir().join(format!("hyperion-snapshot-zst-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let zst_path = dir.join("sample.bin.zst");
+        std::fs::write(&zst_path, &zst_bytes).unwrap();
+
+        let mut file_stream = SnapshotStream::open_path(&zst_path).expect("open_path .zst");
+        assert_eq!(file_stream.version(), SnapshotVersion::V8);
+        let mut file_seen = 0u64;
+        let file_count = file_stream
+            .for_each_code_object(|c| {
+                assert_eq!(c.code_hash, [0xab; 32]);
+                file_seen += 1;
+                Ok(())
+            })
+            .expect("extract code_object from .bin.zst");
+        assert_eq!((file_count, file_seen), (1, 1));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -131,8 +131,8 @@ fn ensure_decompressed(path: &str) -> Result<String> {
         // never leaves a half-written `<out>.bin` that a later run's `exists()` check would trust.
         let tmp_path = format!("{out_path}.tmp");
         let inf = BufReader::new(File::open(path).with_context(|| format!("open {path}"))?);
-        let mut dec =
-            ruzstd::StreamingDecoder::new(inf).map_err(|e| anyhow!("zstd init: {e:?}"))?;
+        let mut dec = ruzstd::decoding::StreamingDecoder::new(inf)
+            .map_err(|e| anyhow!("zstd init: {e:?}"))?;
         let mut outf =
             BufWriter::new(File::create(&tmp_path).with_context(|| format!("create {tmp_path}"))?);
         std::io::copy(&mut dec, &mut outf)?;
@@ -508,7 +508,8 @@ fn open_url_stream(url: &str) -> Result<(Box<dyn Read>, Option<String>)> {
         }
         bail!("no snapshot-*.bin entry found in tar stream {url}");
     } else if u.ends_with(".bin.zst") || u.ends_with(".zst") {
-        let dec = ruzstd::StreamingDecoder::new(body).map_err(|e| anyhow!("zstd init: {e:?}"))?;
+        let dec = ruzstd::decoding::StreamingDecoder::new(body)
+            .map_err(|e| anyhow!("zstd init: {e:?}"))?;
         Ok((Box::new(dec), None))
     } else if u.ends_with(".bin") {
         Ok((Box::new(body), None))
